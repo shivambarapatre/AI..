@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Simulation — Shivam Barapatre</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --void: #010408;
+      --abyss: #020b14;
+      --deep: #041020;
+      --panel: #061828;
+      --border: #0a3050;
+      --cyan: #00d4ff;
+      --cyan2: #00a8cc;
+      --neon: #00ffcc;
+      --pulse: #0ff;
+      --hot: #ff6b2b;
+      --gold: #ffd166;
+      --data: #39ff14;
+      --dim: rgba(0,212,255,0.12);
+      --glow: 0 0 20px rgba(0,212,255,0.4);
+      --glow2: 0 0 40px rgba(0,255,204,0.2);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--void);
+      color: #c8e8f8;
+      font-family: 'Rajdhani', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* ===== CUSTOM CURSOR ===== */
+    body { cursor: none; }
+    #cur {
+      width: 20px; height: 20px;
+      border: 1px solid var(--cyan);
+      position: fixed; pointer-events: none;
+      transform: translate(-50%,-50%) rotate(45deg);
+      transition: transform 0.08s;
+      z-index: 9999;
+      box-shadow: var(--glow);
+    }
+    #cur2 {
+      width: 4px; height: 4px;
+      background: var(--neon);
+      border-radius: 50%;
+      position: fixed; pointer-events: none;
+      transform: translate(-50%,-50%);
+      z-index: 9999;
+    }
+
+    /* ===== SCAN LINE OVERLAY ===== */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,212,255,0.015) 2px,
+        rgba(0,212,255,0.015) 4px
+      );
+      pointer-events: none;
+      z-index: 9998;
+    }
+
+    /* ===== NAV ===== */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0;
+      z-index: 1000;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1rem 3rem;
+      background: linear-gradient(to bottom, rgba(2,11,20,0.98), rgba(2,11,20,0));
+      border-bottom: 1px solid rgba(0,212,255,0.08);
+    }
+    .nav-brand {
+      display: flex; align-items: center; gap: 0.8rem;
+      text-decoration: none;
+    }
+    .brand-icon {
+      width: 32px; height: 32px;
+      border: 1px solid var(--cyan);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.9rem;
+      animation: brandPulse 3s ease-in-out infinite;
+    }
+    @keyframes brandPulse {
+      0%,100% { box-shadow: 0 0 8px rgba(0,212,255,0.3); }
+      50% { box-shadow: 0 0 20px rgba(0,212,255,0.7); }
+    }
+    .brand-text {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.25em;
+      color: var(--cyan);
+    }
+    .nav-links { display: flex; gap: 2.5rem; list-style: none; }
+    .nav-links a {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.75rem;
+      letter-spacing: 0.12em;
+      color: rgba(200,232,248,0.6);
+      text-decoration: none;
+      text-transform: uppercase;
+      transition: color 0.3s;
+      position: relative;
+    }
+    .nav-links a::before {
+      content: '> ';
+      color: var(--neon);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .nav-links a:hover { color: var(--cyan); }
+    .nav-links a:hover::before { opacity: 1; }
+    .nav-status {
+      display: flex; align-items: center; gap: 0.6rem;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--data);
+    }
+    .status-dot {
+      width: 6px; height: 6px;
+      background: var(--data);
+      border-radius: 50%;
+      animation: blink 1.2s steps(1) infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    /* ===== HERO ===== */
+    #hero {
+      min-height: 100vh;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 40% 50%, #020d1f 0%, #010408 70%);
+    }
+
+    /* Neural grid background */
+    .neural-bg {
+      position: absolute; inset: 0;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .neural-canvas {
+      width: 100%; height: 100%;
+    }
+
+    /* HEX GRID overlay */
+    .hex-overlay {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      z-index: 1;
+    }
+
+    /* Corner decorations */
+    .corner {
+      position: absolute;
+      width: 60px; height: 60px;
+      z-index: 2;
+    }
+    .corner::before, .corner::after {
+      content: '';
+      position: absolute;
+      background: var(--cyan);
+    }
+    .corner::before { width: 100%; height: 2px; top: 0; left: 0; }
+    .corner::after  { width: 2px; height: 100%; top: 0; left: 0; }
+    .corner.tl { top: 3rem; left: 3rem; }
+    .corner.tr { top: 3rem; right: 3rem; transform: scaleX(-1); }
+    .corner.bl { bottom: 3rem; left: 3rem; transform: scaleY(-1); }
+    .corner.br { bottom: 3rem; right: 3rem; transform: scale(-1); }
+
+    /* Orbiting ring */
+    .orbit-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(0,212,255,0.12);
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      animation: spinRing linear infinite;
+    }
+    .orbit-ring::before {
+      content: '';
+      position: absolute;
+      width: 8px; height: 8px;
+      background: var(--cyan);
+      border-radius: 50%;
+      top: -4px; left: 50%;
+      transform: translateX(-50%);
+      box-shadow: var(--glow);
+    }
+    .r1 { width: 400px; height: 400px; animation-duration: 18s; }
+    .r2 { width: 600px; height: 600px; animation-duration: 28s; animation-direction: reverse; border-color: rgba(0,255,204,0.08); }
+    .r3 { width: 800px; height: 800px; animation-duration: 40s; border-color: rgba(255,107,43,0.06); }
+    @keyframes spinRing { from { rotate: 0deg; } to { rotate: 360deg; } }
+
+    .hero-content {
+      position: relative; z-index: 5;
+      text-align: center;
+      max-width: 900px;
+      padding: 0 2rem;
+    }
+
+    .hero-tag {
+      display: inline-flex; align-items: center; gap: 0.7rem;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.3em;
+      color: var(--neon);
+      border: 1px solid rgba(0,255,204,0.25);
+      padding: 0.4rem 1.2rem;
+      margin-bottom: 2rem;
+      animation: fadeSlide 1s ease 0.2s both;
+    }
+    .hero-tag span { color: rgba(0,255,204,0.4); }
+
+    .welcome-line {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: clamp(0.8rem, 1.5vw, 1rem);
+      letter-spacing: 0.4em;
+      color: var(--cyan2);
+      text-transform: uppercase;
+      margin-bottom: 0.8rem;
+      animation: fadeSlide 1s ease 0.4s both;
+    }
+
+    .hero-name {
+      font-family: 'Orbitron', monospace;
+      font-size: clamp(2.8rem, 7vw, 6rem);
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      background: linear-gradient(135deg, #fff 0%, var(--cyan) 40%, var(--neon) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: fadeSlide 1s ease 0.6s both;
+      position: relative;
+    }
+    .hero-name::after {
+      content: attr(data-text);
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, transparent 30%, rgba(0,212,255,0.15) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: glitch 5s steps(1) infinite;
+    }
+    @keyframes glitch {
+      0%,94%,100% { clip-path: none; transform: none; }
+      95% { clip-path: inset(20% 0 60% 0); transform: translate(-3px); }
+      97% { clip-path: inset(60% 0 10% 0); transform: translate(3px); }
+    }
+
+    .hero-sub {
+      font-family: 'Orbitron', monospace;
+      font-size: clamp(1rem, 2.5vw, 1.6rem);
+      font-weight: 400;
+      letter-spacing: 0.15em;
+      color: rgba(200,232,248,0.5);
+      margin-top: 0.5rem;
+      animation: fadeSlide 1s ease 0.8s both;
+    }
+
+    .hero-desc {
+      font-size: 1.05rem;
+      line-height: 1.8;
+      color: rgba(200,232,248,0.55);
+      max-width: 580px;
+      margin: 1.8rem auto;
+      letter-spacing: 0.03em;
+      animation: fadeSlide 1s ease 1s both;
+    }
+
+    .hero-actions {
+      display: flex; gap: 1.2rem; justify-content: center;
+      animation: fadeSlide 1s ease 1.3s both;
+    }
+    .btn-cyber {
+      position: relative;
+      padding: 0.85rem 2.5rem;
+      font-family: 'Orbitron', monospace;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      text-decoration: none;
+      overflow: hidden;
+      transition: all 0.3s;
+      clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+    }
+    .btn-cyber.primary {
+      background: var(--cyan);
+      color: var(--void);
+    }
+    .btn-cyber.primary:hover {
+      background: var(--neon);
+      box-shadow: 0 0 30px rgba(0,255,204,0.5);
+      transform: translateY(-2px);
+    }
+    .btn-cyber.outline {
+      background: transparent;
+      color: var(--cyan);
+      border: 1px solid var(--cyan);
+    }
+    .btn-cyber.outline:hover {
+      background: rgba(0,212,255,0.1);
+      box-shadow: var(--glow);
+    }
+
+    /* Live metrics bar */
+    .metrics-bar {
+      position: absolute;
+      bottom: 2rem; left: 50%;
+      transform: translateX(-50%);
+      display: flex; gap: 3rem;
+      z-index: 5;
+      animation: fadeSlide 1s ease 1.8s both;
+    }
+    .metric {
+      display: flex; flex-direction: column;
+      align-items: center; gap: 0.2rem;
+      font-family: 'Share Tech Mono', monospace;
+    }
+    .metric-val {
+      font-size: 1.3rem;
+      color: var(--cyan);
+    }
+    .metric-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      color: rgba(200,232,248,0.4);
+      text-transform: uppercase;
+    }
+    .metric-sep {
+      width: 1px; height: 40px;
+      background: linear-gradient(to bottom, transparent, var(--border), transparent);
+      margin-top: 0.2rem;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(25px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ===== SECTION BASE ===== */
+    section { padding: 6rem 4rem; }
+    .sec-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.68rem;
+      letter-spacing: 0.4em;
+      color: var(--neon);
+      text-transform: uppercase;
+      margin-bottom: 0.8rem;
+      display: flex; align-items: center; gap: 0.8rem;
+    }
+    .sec-label::before {
+      content: '';
+      width: 30px; height: 1px;
+      background: var(--neon);
+    }
+    .sec-title {
+      font-family: 'Orbitron', monospace;
+      font-size: clamp(1.8rem, 3.5vw, 2.8rem);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: 0.05em;
+      margin-bottom: 1.5rem;
+    }
+
+    /* ===== SIM MODULES ===== */
+    #modules {
+      background: var(--abyss);
+      position: relative;
+      overflow: hidden;
+    }
+    #modules::before {
+      content: '';
+      position: absolute; top: 0; right: 0;
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, rgba(0,212,255,0.05) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .modules-header { max-width: 1200px; margin: 0 auto 4rem; }
+    .modules-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      max-width: 1200px;
+      margin: 0 auto;
+      background: var(--border);
+    }
+    .mod-card {
+      background: var(--panel);
+      padding: 2.8rem 2.2rem;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.3s;
+      cursor: default;
+    }
+    .mod-card:hover { background: #071e30; }
+    .mod-card::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(to right, transparent, var(--cyan), transparent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.5s ease;
+    }
+    .mod-card:hover::after { transform: scaleX(1); }
+    .mod-id {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.62rem;
+      letter-spacing: 0.2em;
+      color: rgba(0,212,255,0.3);
+      margin-bottom: 1.2rem;
+    }
+    .mod-icon {
+      width: 50px; height: 50px;
+      border: 1px solid rgba(0,212,255,0.2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.4rem;
+      margin-bottom: 1.5rem;
+      position: relative;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    .mod-card:hover .mod-icon {
+      border-color: var(--cyan);
+      box-shadow: var(--glow);
+    }
+    .mod-icon::before {
+      content: '';
+      position: absolute; inset: 4px;
+      border: 1px solid rgba(0,212,255,0.08);
+    }
+    .mod-name {
+      font-family: 'Orbitron', monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #e8f4ff;
+      margin-bottom: 0.8rem;
+    }
+    .mod-desc {
+      font-size: 0.9rem;
+      line-height: 1.75;
+      color: rgba(200,232,248,0.5);
+    }
+    .mod-stat {
+      margin-top: 1.5rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid var(--border);
+      display: flex; align-items: center; gap: 0.8rem;
+    }
+    .stat-bar-wrap {
+      flex: 1;
+      height: 3px;
+      background: rgba(0,212,255,0.08);
+      overflow: hidden;
+    }
+    .stat-bar-fill {
+      height: 100%;
+      background: linear-gradient(to right, var(--cyan), var(--neon));
+      animation: fillBar 2.5s ease forwards;
+      width: 0;
+    }
+    @keyframes fillBar { to { width: var(--w); } }
+    .stat-pct {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--cyan);
+    }
+
+    /* ===== TERMINAL ===== */
+    #terminal {
+      background: var(--void);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5rem;
+      align-items: center;
+      max-width: 1300px;
+      margin: 0 auto;
+    }
+    .terminal-box {
+      background: #020c14;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+      font-family: 'Share Tech Mono', monospace;
+      box-shadow: 0 0 60px rgba(0,0,0,0.5), inset 0 0 30px rgba(0,212,255,0.02);
+    }
+    .term-bar {
+      background: #031020;
+      border-bottom: 1px solid var(--border);
+      padding: 0.7rem 1rem;
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .term-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+    }
+    .td1 { background: #ff5f57; }
+    .td2 { background: #febc2e; }
+    .td3 { background: #28c840; }
+    .term-title {
+      margin-left: 0.5rem;
+      font-size: 0.68rem;
+      letter-spacing: 0.15em;
+      color: rgba(200,232,248,0.3);
+    }
+    .term-body {
+      padding: 1.5rem;
+      font-size: 0.78rem;
+      line-height: 2;
+      color: rgba(57,255,20,0.85);
+      min-height: 320px;
+    }
+    .term-line { display: block; }
+    .term-line.cmd { color: var(--cyan); }
+    .term-line.out { color: rgba(57,255,20,0.7); padding-left: 1.2rem; }
+    .term-line.warn { color: var(--gold); }
+    .term-line.err { color: var(--hot); }
+    .term-line.dim { color: rgba(200,232,248,0.25); }
+    .cursor-blink {
+      display: inline-block;
+      width: 8px; height: 14px;
+      background: var(--data);
+      animation: blink 1s steps(1) infinite;
+      vertical-align: middle;
+    }
+    .term-info h2 {
+      font-family: 'Orbitron', monospace;
+      font-size: clamp(1.6rem, 3vw, 2.4rem);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      margin-bottom: 1.2rem;
+    }
+    .term-info p {
+      font-size: 1rem;
+      line-height: 1.85;
+      color: rgba(200,232,248,0.55);
+      margin-bottom: 1.2rem;
+    }
+    .feat-list { list-style: none; margin-top: 1.5rem; }
+    .feat-list li {
+      font-size: 0.88rem;
+      color: rgba(200,232,248,0.65);
+      padding: 0.6rem 0;
+      border-bottom: 1px solid rgba(0,212,255,0.05);
+      display: flex; align-items: center; gap: 0.8rem;
+    }
+    .feat-list li::before {
+      content: '▸';
+      color: var(--cyan);
+      font-size: 0.7rem;
+    }
+
+    /* ===== STATS ===== */
+    #stats {
+      background: var(--deep);
+      padding: 5rem 4rem;
+      position: relative;
+      overflow: hidden;
+    }
+    #stats::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(0,212,255,0.02) 0px, rgba(0,212,255,0.02) 1px,
+        transparent 1px, transparent 80px
+      );
+    }
+    .stats-inner {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 2px;
+      max-width: 1200px;
+      margin: 0 auto;
+      background: var(--border);
+    }
+    .stat-box {
+      background: var(--panel);
+      padding: 3rem 2rem;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-box::before {
+      content: '';
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(to right, transparent, var(--neon), transparent);
+    }
+    .stat-number {
+      font-family: 'Orbitron', monospace;
+      font-size: 2.8rem;
+      font-weight: 900;
+      color: var(--cyan);
+      line-height: 1;
+      text-shadow: 0 0 30px rgba(0,212,255,0.4);
+    }
+    .stat-unit {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--neon);
+      margin-top: 0.3rem;
+      letter-spacing: 0.2em;
+    }
+    .stat-desc {
+      font-size: 0.8rem;
+      color: rgba(200,232,248,0.35);
+      margin-top: 0.5rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    /* ===== PIPELINE ===== */
+    #pipeline {
+      background: var(--abyss);
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .pipe-header { margin-bottom: 4rem; }
+    .pipe-steps {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      position: relative;
+    }
+    .pipe-steps::before {
+      content: '';
+      position: absolute;
+      top: 35px; left: 10%; right: 10%;
+      height: 1px;
+      background: linear-gradient(to right, transparent, var(--border), var(--cyan2), var(--border), transparent);
+    }
+    .pipe-step {
+      display: flex; flex-direction: column; align-items: center;
+      text-align: center; gap: 1rem;
+      padding: 0 1rem;
+    }
+    .pipe-node {
+      width: 70px; height: 70px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.4rem;
+      position: relative;
+      z-index: 1;
+      transition: all 0.3s;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    }
+    .pipe-step:hover .pipe-node {
+      border-color: var(--cyan);
+      box-shadow: var(--glow);
+      background: var(--deep);
+    }
+    .pipe-step-num {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      color: var(--neon);
+    }
+    .pipe-step-name {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #c8e8f8;
+      letter-spacing: 0.05em;
+    }
+    .pipe-step-desc {
+      font-size: 0.78rem;
+      color: rgba(200,232,248,0.4);
+      line-height: 1.6;
+    }
+
+    /* ===== DATA STREAM ===== */
+    #datastream {
+      background: var(--void);
+      padding: 5rem 0;
+      overflow: hidden;
+    }
+    .stream-label { padding: 0 4rem; margin-bottom: 2rem; }
+    .stream-row {
+      display: flex; gap: 2rem;
+      animation: streamScroll linear infinite;
+      width: max-content;
+      padding: 0.8rem 0;
+    }
+    .stream-row.r2 { animation-direction: reverse; animation-duration: 22s; }
+    .stream-row { animation-duration: 18s; }
+    @keyframes streamScroll {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+    .stream-chip {
+      padding: 0.5rem 1.2rem;
+      border: 1px solid var(--border);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.2s;
+    }
+    .stream-chip:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      box-shadow: var(--glow);
+    }
+    .chip-c { color: var(--cyan); border-color: rgba(0,212,255,0.2); }
+    .chip-g { color: var(--neon); border-color: rgba(0,255,204,0.2); }
+    .chip-o { color: var(--hot); border-color: rgba(255,107,43,0.2); }
+    .chip-y { color: var(--gold); border-color: rgba(255,209,102,0.2); }
+
+    /* ===== CONTACT CTA ===== */
+    #cta {
+      background: linear-gradient(135deg, var(--deep) 0%, #061828 50%, var(--deep) 100%);
+      text-align: center;
+      padding: 8rem 4rem;
+      position: relative;
+      overflow: hidden;
+    }
+    #cta::before {
+      content: '';
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      width: 600px; height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0,212,255,0.05) 0%, transparent 70%);
+      animation: ctaPulse 4s ease-in-out infinite;
+    }
+    @keyframes ctaPulse {
+      0%,100% { transform: translate(-50%,-50%) scale(1); opacity: 0.5; }
+      50% { transform: translate(-50%,-50%) scale(1.2); opacity: 1; }
+    }
+    #cta .sec-label { justify-content: center; }
+    #cta .sec-title { max-width: 700px; margin: 0 auto 1.5rem; position: relative; z-index: 1; }
+    .cta-sub { font-size: 1rem; color: rgba(200,232,248,0.45); margin-bottom: 3rem; letter-spacing: 0.06em; position: relative; z-index: 1; }
+    .cta-input-row {
+      display: flex; justify-content: center; gap: 1rem;
+      position: relative; z-index: 1;
+    }
+    .cyber-input {
+      background: rgba(0,212,255,0.04);
+      border: 1px solid var(--border);
+      color: var(--cyan);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.82rem;
+      letter-spacing: 0.1em;
+      padding: 0.9rem 1.5rem;
+      outline: none;
+      width: 280px;
+      transition: border-color 0.3s, box-shadow 0.3s;
+      clip-path: polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%);
+    }
+    .cyber-input::placeholder { color: rgba(0,212,255,0.25); }
+    .cyber-input:focus {
+      border-color: var(--cyan);
+      box-shadow: var(--glow);
+    }
+
+    /* ===== FOOTER ===== */
+    footer {
+      background: #010306;
+      border-top: 1px solid var(--border);
+      padding: 2.5rem 4rem;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .footer-brand {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.85rem;
+      color: var(--cyan);
+      letter-spacing: 0.2em;
+    }
+    .footer-mid {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: rgba(200,232,248,0.2);
+    }
+    .footer-links { display: flex; gap: 2rem; }
+    .footer-links a {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.68rem;
+      letter-spacing: 0.1em;
+      color: rgba(200,232,248,0.3);
+      text-decoration: none;
+      text-transform: uppercase;
+      transition: color 0.3s;
+    }
+    .footer-links a:hover { color: var(--cyan); }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 960px) {
+      nav { padding: 1rem 1.5rem; }
+      .nav-links { display: none; }
+      #terminal { grid-template-columns: 1fr; gap: 3rem; padding: 4rem 2rem; }
+      .modules-grid { grid-template-columns: 1fr 1fr; }
+      .stats-inner { grid-template-columns: 1fr 1fr; }
+      .pipe-steps { grid-template-columns: 1fr 1fr; gap: 3rem; }
+      .pipe-steps::before { display: none; }
+      section { padding: 4rem 2rem; }
+    }
+    @media (max-width: 600px) {
+      .modules-grid { grid-template-columns: 1fr; }
+      .stats-inner { grid-template-columns: 1fr 1fr; }
+      .hero-actions { flex-direction: column; align-items: center; }
+      .pipe-steps { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="cur"></div>
+<div id="cur2"></div>
+
+<!-- NAV -->
+<nav>
+  <a href="#" class="nav-brand">
+    <div class="brand-icon">⬡</div>
+    <span class="brand-text">NEXUS.AI</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="#modules">Modules</a></li>
+    <li><a href="#terminal">Engine</a></li>
+    <li><a href="#pipeline">Pipeline</a></li>
+    <li><a href="#cta">Connect</a></li>
+  </ul>
+  <div class="nav-status">
+    <div class="status-dot"></div>
+    SIM ACTIVE
+  </div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="neural-bg">
+    <canvas class="neural-canvas" id="neuralCanvas"></canvas>
+  </div>
+  <div class="hex-overlay"></div>
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+  <div class="orbit-ring r1"></div>
+  <div class="orbit-ring r2"></div>
+  <div class="orbit-ring r3"></div>
+
+  <div class="hero-content">
+    <div class="hero-tag"><span>//</span> SIMULATION ENVIRONMENT v4.9.2 <span>//</span></div>
+    <p class="welcome-line">— Welcome —</p>
+    <h1 class="hero-name" data-text="SHIVAM BARAPATRE">SHIVAM BARAPATRE</h1>
+    <p class="hero-sub">AI SIMULATION ARCHITECT</p>
+    <p class="hero-desc">
+      Designing intelligent simulations at the frontier of machine cognition.
+      Where synthetic minds meet real-world complexity.
+    </p>
+    <div class="hero-actions">
+      <a href="#modules" class="btn-cyber primary">Launch Simulation</a>
+      <a href="#terminal" class="btn-cyber outline">View Engine</a>
+    </div>
+  </div>
+
+  <div class="metrics-bar">
+    <div class="metric">
+      <span class="metric-val" id="m1">98.7%</span>
+      <span class="metric-label">Accuracy</span>
+    </div>
+    <div class="metric-sep"></div>
+    <div class="metric">
+      <span class="metric-val" id="m2">4.2ms</span>
+      <span class="metric-label">Latency</span>
+    </div>
+    <div class="metric-sep"></div>
+    <div class="metric">
+      <span class="metric-val" id="m3">∞</span>
+      <span class="metric-label">Iterations</span>
+    </div>
+    <div class="metric-sep"></div>
+    <div class="metric">
+      <span class="metric-val" id="m4">ONLINE</span>
+      <span class="metric-label">Status</span>
+    </div>
+  </div>
+</section>
+
+<!-- MODULES -->
+<section id="modules">
+  <div class="modules-header">
+    <p class="sec-label">Core Systems</p>
+    <h2 class="sec-title">Simulation Modules</h2>
+  </div>
+  <div class="modules-grid">
+    <div class="mod-card">
+      <div class="mod-id">MOD-001 // COGNITIVE</div>
+      <div class="mod-icon">🧠</div>
+      <div class="mod-name">Neural Cognition</div>
+      <p class="mod-desc">Deep transformer networks that model human-like reasoning chains across multi-domain knowledge graphs.</p>
+      <div class="mod-stat">
+        <div class="stat-bar-wrap"><div class="stat-bar-fill" style="--w:94%"></div></div>
+        <span class="stat-pct">94%</span>
+      </div>
+    </div>
+    <div class="mod-card">
+      <div class="mod-id">MOD-002 // PERCEPTION</div>
+      <div class="mod-icon">👁️</div>
+      <div class="mod-name">Vision Engine</div>
+      <p class="mod-desc">Real-time multimodal perception fusing visual, audio, and sensor streams into unified scene understanding.</p>
+      <div class="mod-stat">
+        <div class="stat-bar-wrap"><div class="stat-bar-fill" style="--w:87%"></div></div>
+        <span class="stat-pct">87%</span>
+      </div>
+    </div>
+    <div class="mod-card">
+      <div class="mod-id">MOD-003 // LANGUAGE</div>
+      <div class="mod-icon">💬</div>
+      <div class="mod-name">Language Core</div>
+      <p class="mod-desc">Large-scale language simulation with contextual memory, tone adaptation, and intent disambiguation.</p>
+      <div class="mod-stat">
+        <div class="stat-bar-wrap"><div class="stat-bar-fill" style="--w:96%"></div></div>
+        <span class="stat-pct">96%</span>
+      </div>
+    </div>
+    <div class="mod-card">
+      <div class="mod-id">MOD-004 // DECISION</div>
+      <div class="mod-icon">⚡</div>
+      <div class="mod-name">Decision Matrix</div>
+      <p class="mod-desc">Reinforcement-trained agents operating in adversarial and cooperative multi-agent simulation environments.</p>
+      <div class="mod-stat">
+        <div class="stat-bar-wrap"><div class="stat-bar-fill" style="--w:82%"></div></div>
+        <span class="stat-pct">82%</span>
+      </div>
+    </div>
+    <div class="mod-card">
+      <div class="mod-id">MOD-005 // MEMORY</div>
+      <div class="mod-icon">💾</div>
+      <div class="mod-name">Memory Architecture</div>
+      <p class="mod-desc">Hierarchical episodic and semantic memory stores enabling persistent long-term simulation continuity.</p>
+      <div class="mod-stat">
+        <div class="stat-bar-wrap"><div class="stat-bar-fill" style="--w:91%"></div></div>
+        <span class="stat-pct">91%</span>
+      </div>
+    </div>
+    <div class="mod-card">
+      <div class="mod-id">MOD-006 // ETHICS</div>
+      <div class="mod-icon">⚖️</div>
+      <div class="mod-name">Ethics Layer</div>
+      <p class="mod-desc">Constitutional AI alignment framework continuously monitoring simulation outputs for value compliance.</p>
+      <div class="mod-stat">
+        <div class="stat-bar-wrap"><div class="stat-bar-fill" style="--w:99%"></div></div>
+        <span class="stat-pct">99%</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TERMINAL + INFO -->
+<section id="terminal">
+  <div class="terminal-box">
+    <div class="term-bar">
+      <div class="term-dot td1"></div>
+      <div class="term-dot td2"></div>
+      <div class="term-dot td3"></div>
+      <span class="term-title">NEXUS_SIM // root@shivam.ai</span>
+    </div>
+    <div class="term-body">
+      <span class="term-line cmd">$ nexus init --agent=sigma --env=sandbox</span>
+      <span class="term-line out">▸ Initializing simulation runtime...</span>
+      <span class="term-line out">▸ Loading cognitive modules [6/6] ✓</span>
+      <span class="term-line out">▸ Memory allocation: 128GB neural cache</span>
+      <span class="term-line dim">-----------------------------------</span>
+      <span class="term-line cmd">$ nexus run --iterations=∞ --parallel</span>
+      <span class="term-line out">▸ Agent SIGMA online</span>
+      <span class="term-line out">▸ Simulation epoch: 0000001</span>
+      <span class="term-line warn">⚠ Entropy threshold: 0.031 (nominal)</span>
+      <span class="term-line out">▸ Neural pathways: 847B parameters</span>
+      <span class="term-line out">▸ Decision latency: 4.2ms avg</span>
+      <span class="term-line dim">-----------------------------------</span>
+      <span class="term-line cmd">$ nexus status --live</span>
+      <span class="term-line out">▸ STATUS: <span style="color:var(--data)">● RUNNING</span></span>
+      <span class="term-line out">▸ Accuracy: 98.7% | Loss: 0.0031</span>
+      <span class="term-line out">▸ Uptime: 2847h 13m 04s</span>
+      <span class="term-line">&gt; <span class="cursor-blink"></span></span>
+    </div>
+  </div>
+
+  <div class="term-info">
+    <p class="sec-label">The Engine</p>
+    <h2 class="sec-title">Simulation<br>at Scale</h2>
+    <p>Every simulation runs on a massively parallel architecture, capable of modelling billions of agent interactions simultaneously with sub-millisecond synchronization.</p>
+    <p>The engine doesn't just run models — it creates living digital environments where AI agents evolve, adapt, and surprise.</p>
+    <ul class="feat-list">
+      <li>847 billion parameter foundation model</li>
+      <li>Real-time multi-agent coordination</li>
+      <li>Adaptive environment generation</li>
+      <li>Continuous self-improvement loops</li>
+      <li>Full interpretability & audit trails</li>
+    </ul>
+  </div>
+</section>
+
+<!-- STATS -->
+<section id="stats">
+  <div class="stats-inner">
+    <div class="stat-box">
+      <div class="stat-number">847B</div>
+      <div class="stat-unit">PARAMETERS</div>
+      <div class="stat-desc">Foundation Model</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-number">4.2ms</div>
+      <div class="stat-unit">LATENCY</div>
+      <div class="stat-desc">Decision Speed</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-number">99.1%</div>
+      <div class="stat-unit">UPTIME</div>
+      <div class="stat-desc">System Reliability</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-number">∞</div>
+      <div class="stat-unit">ITERATIONS</div>
+      <div class="stat-desc">Simulation Depth</div>
+    </div>
+  </div>
+</section>
+
+<!-- PIPELINE -->
+<section id="pipeline" style="padding: 7rem 4rem; background: var(--abyss);">
+  <div class="pipe-header">
+    <p class="sec-label">Workflow</p>
+    <h2 class="sec-title">Simulation Pipeline</h2>
+  </div>
+  <div class="pipe-steps">
+    <div class="pipe-step">
+      <div class="pipe-node">📥</div>
+      <span class="pipe-step-num">STEP 01</span>
+      <span class="pipe-step-name">Data Ingestion</span>
+      <p class="pipe-step-desc">Raw multimodal data streams are validated and normalized</p>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node">🔬</div>
+      <span class="pipe-step-num">STEP 02</span>
+      <span class="pipe-step-name">Analysis</span>
+      <p class="pipe-step-desc">Deep pattern extraction across temporal & semantic dimensions</p>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node">🧬</div>
+      <span class="pipe-step-num">STEP 03</span>
+      <span class="pipe-step-name">Synthesis</span>
+      <p class="pipe-step-desc">Generative models produce simulated environment states</p>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node">🤖</div>
+      <span class="pipe-step-num">STEP 04</span>
+      <span class="pipe-step-name">Agent Run</span>
+      <p class="pipe-step-desc">AI agents execute, learn and adapt within the simulation</p>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-node">📡</div>
+      <span class="pipe-step-num">STEP 05</span>
+      <span class="pipe-step-name">Output</span>
+      <p class="pipe-step-desc">Results validated, logged and fed back into the system</p>
+    </div>
+  </div>
+</section>
+
+<!-- DATA STREAM -->
+<section id="datastream">
+  <p class="sec-label stream-label">Live Data Feeds</p>
+  <div class="stream-row">
+    <span class="stream-chip chip-c">TRANSFORMER_V4</span>
+    <span class="stream-chip chip-g">REINFORCEMENT_LEARNING</span>
+    <span class="stream-chip chip-o">GENERATIVE_ADVERSARIAL</span>
+    <span class="stream-chip chip-y">ATTENTION_MECHANISM</span>
+    <span class="stream-chip chip-c">NEURAL_ARCHITECTURE</span>
+    <span class="stream-chip chip-g">FEDERATED_TRAINING</span>
+    <span class="stream-chip chip-o">DIFFUSION_MODEL</span>
+    <span class="stream-chip chip-y">GRAPH_NEURAL_NET</span>
+    <span class="stream-chip chip-c">MULTI_AGENT_SYSTEM</span>
+    <span class="stream-chip chip-g">META_LEARNING</span>
+    <!-- dup for loop -->
+    <span class="stream-chip chip-c">TRANSFORMER_V4</span>
+    <span class="stream-chip chip-g">REINFORCEMENT_LEARNING</span>
+    <span class="stream-chip chip-o">GENERATIVE_ADVERSARIAL</span>
+    <span class="stream-chip chip-y">ATTENTION_MECHANISM</span>
+    <span class="stream-chip chip-c">NEURAL_ARCHITECTURE</span>
+    <span class="stream-chip chip-g">FEDERATED_TRAINING</span>
+    <span class="stream-chip chip-o">DIFFUSION_MODEL</span>
+    <span class="stream-chip chip-y">GRAPH_NEURAL_NET</span>
+    <span class="stream-chip chip-c">MULTI_AGENT_SYSTEM</span>
+    <span class="stream-chip chip-g">META_LEARNING</span>
+  </div>
+  <div class="stream-row r2" style="margin-top:1rem;">
+    <span class="stream-chip chip-o">SIMULATION_CORE</span>
+    <span class="stream-chip chip-c">EMBEDDING_SPACE</span>
+    <span class="stream-chip chip-y">CAUSAL_INFERENCE</span>
+    <span class="stream-chip chip-g">AUTONOMOUS_AGENT</span>
+    <span class="stream-chip chip-o">ZERO_SHOT_LEARNING</span>
+    <span class="stream-chip chip-c">KNOWLEDGE_GRAPH</span>
+    <span class="stream-chip chip-y">WORLD_MODEL</span>
+    <span class="stream-chip chip-g">POLICY_GRADIENT</span>
+    <span class="stream-chip chip-o">CONTINUAL_LEARNING</span>
+    <span class="stream-chip chip-c">SELF_SUPERVISED</span>
+    <span class="stream-chip chip-o">SIMULATION_CORE</span>
+    <span class="stream-chip chip-c">EMBEDDING_SPACE</span>
+    <span class="stream-chip chip-y">CAUSAL_INFERENCE</span>
+    <span class="stream-chip chip-g">AUTONOMOUS_AGENT</span>
+    <span class="stream-chip chip-o">ZERO_SHOT_LEARNING</span>
+    <span class="stream-chip chip-c">KNOWLEDGE_GRAPH</span>
+    <span class="stream-chip chip-y">WORLD_MODEL</span>
+    <span class="stream-chip chip-g">POLICY_GRADIENT</span>
+    <span class="stream-chip chip-o">CONTINUAL_LEARNING</span>
+    <span class="stream-chip chip-c">SELF_SUPERVISED</span>
+  </div>
+</section>
+
+<!-- CTA -->
+<section id="cta">
+  <p class="sec-label">Initialize Contact</p>
+  <h2 class="sec-title">Ready to enter the simulation?</h2>
+  <p class="cta-sub">Join Shivam Barapatre's AI research network. Access cutting-edge simulation environments.</p>
+  <div class="cta-input-row">
+    <input class="cyber-input" type="email" placeholder="enter_your@email.id"/>
+    <a href="#" class="btn-cyber primary">CONNECT</a>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-brand">NEXUS.AI // SHIVAM BARAPATRE</div>
+  <div class="footer-mid">© 2026 — AI SIMULATION PLATFORM v4.9.2</div>
+  <div class="footer-links">
+    <a href="#">Docs</a>
+    <a href="#">Research</a>
+    <a href="#">GitHub</a>
+    <a href="#">Contact</a>
+  </div>
+</footer>
+
+<script>
+  /* ----- Custom Cursor ----- */
+  const cur = document.getElementById('cur');
+  const cur2 = document.getElementById('cur2');
+  let mx = 0, my = 0;
+  document.addEventListener('mousemove', e => {
+    mx = e.clientX; my = e.clientY;
+    cur2.style.left = mx + 'px';
+    cur2.style.top  = my + 'px';
+  });
+  (function moveCursor() {
+    const cx = parseFloat(cur.style.left) || 0;
+    const cy = parseFloat(cur.style.top)  || 0;
+    cur.style.left = cx + (mx - cx) * 0.1 + 'px';
+    cur.style.top  = cy + (my - cy) * 0.1 + 'px';
+    requestAnimationFrame(moveCursor);
+  })();
+
+  /* ----- Neural Canvas ----- */
+  const canvas = document.getElementById('neuralCanvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, nodes = [];
+
+  function resize() {
+    W = canvas.width  = canvas.offsetWidth;
+    H = canvas.height = canvas.offsetHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  for (let i = 0; i < 80; i++) {
+    nodes.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      vx: (Math.random() - 0.5) * 0.4,
+      vy: (Math.random() - 0.5) * 0.4,
+      r: Math.random() * 2 + 1
+    });
+  }
+
+  function drawNeural() {
+    ctx.clearRect(0, 0, W, H);
+    // Update
+    nodes.forEach(n => {
+      n.x += n.vx; n.y += n.vy;
+      if (n.x < 0 || n.x > W) n.vx *= -1;
+      if (n.y < 0 || n.y > H) n.vy *= -1;
+    });
+    // Connections
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const dx = nodes[i].x - nodes[j].x;
+        const dy = nodes[i].y - nodes[j].y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 130) {
+          ctx.beginPath();
+          ctx.moveTo(nodes[i].x, nodes[i].y);
+          ctx.lineTo(nodes[j].x, nodes[j].y);
+          ctx.strokeStyle = `rgba(0,212,255,${0.12 * (1 - dist/130)})`;
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+    }
+    // Nodes
+    nodes.forEach(n => {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,212,255,0.5)';
+      ctx.fill();
+    });
+    requestAnimationFrame(drawNeural);
+  }
+  drawNeural();
+
+  /* ----- Live metric flicker ----- */
+  const vals = ['98.7%','98.9%','98.6%','99.1%','98.8%'];
+  const lats = ['4.2ms','4.1ms','4.3ms','4.0ms','4.4ms'];
+  const m1 = document.getElementById('m1');
+  const m2 = document.getElementById('m2');
+  setInterval(() => {
+    m1.textContent = vals[Math.floor(Math.random()*vals.length)];
+    m2.textContent = lats[Math.floor(Math.random()*lats.length)];
+  }, 2000);
+
+  /* ----- Scroll reveal ----- */
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.style.opacity = '1';
+        e.target.style.transform = 'translateY(0)';
+      }
+    });
+  }, { threshold: 0.1 });
+
+  document.querySelectorAll('.mod-card, .stat-box, .pipe-step').forEach(el => {
+    el.style.cssText += 'opacity:0;transform:translateY(30px);transition:opacity 0.7s ease,transform 0.7s ease;';
+    observer.observe(el);
+  });
+</script>
+</body>
+</html>
